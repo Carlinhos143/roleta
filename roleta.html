@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Roleta de Prêmios 77Seguros</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; display: flex; flex-direction: column; align-items: center; background: #000b1d; color: white; padding: 10px; margin: 0; }
+        .container { position: relative; width: 320px; height: 320px; margin-top: 20px; }
+        #canvas { width: 100%; border-radius: 50%; border: 5px solid #0056b3; transition: transform 5s cubic-bezier(0.1, 0, 0.1, 1); box-shadow: 0 0 20px rgba(0, 86, 179, 0.5); }
+        .centro-logo { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 85px; height: 85px; background: white; border-radius: 50%; border: 3px solid #00d4ff; z-index: 10; display: flex; align-items: center; justify-content: center; }
+        .centro-logo img { width: 85%; height: auto; }
+        .seta { position: absolute; top: -15px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 18px solid transparent; border-right: 18px solid transparent; border-top: 30px solid #FFD700; z-index: 20; }
+        #btnGirar { margin-top: 25px; padding: 15px 45px; font-size: 1.2rem; font-weight: bold; cursor: pointer; background: #00d4ff; color: #000; border: none; border-radius: 50px; text-transform: uppercase; box-shadow: 0 4px 10px rgba(0,212,255,0.3); }
+        #btnGirar:disabled { background: #444; color: #888; }
+        #mensagem { margin-top: 20px; font-size: 1.4rem; font-weight: bold; text-align: center; min-height: 50px; color: #fff; }
+        .edit-panel { margin-top: 30px; background: rgba(255,255,255,0.05); padding: 15px; border-radius: 10px; width: 90%; max-width: 380px; }
+        textarea { width: 100%; background: #001e4d; color: white; border: 1px solid #00d4ff; padding: 10px; border-radius: 5px; box-sizing: border-box; }
+    </style>
+</head>
+<body>
+
+    <h2 style="color:#00d4ff">Roleta de Prêmios 77Seguros</h2>
+    
+    <div class="container">
+        <div class="seta"></div>
+        <div class="centro-logo">
+            <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48Y2lyY2xlIGN4PSI1MCIgY3k9IjUwIiByPSI0NSIgZmlsbD0iIzAwMTIzMyIvPjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBmb250LXNpemU9IjMwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSIjMDBkNGZmIiBkeT0iLjNlbSIgZm9udC1mYW1pbHk9IkFyaWFsIj43NzwvdGV4dD48L3N2Zz4=" id="minhaLogo" alt="77">
+        </div>
+        <canvas id="canvas" width="600" height="600"></canvas>
+    </div>
+
+    <button id="btnGirar" onclick="girarComSom()">GIRAR AGORA! 🚀</button>
+    <p id="mensagem">Boa sorte! 🍀</p>
+
+    <div id="statusSom" style="font-size: 10px; color: gray;">Sons ativos ✅</div>
+
+    <div class="edit-panel">
+        <p>⚙️ <b>Configurar 10 Prêmios:</b></p>
+        <textarea id="listaPremios" rows="4">Voucher R$100, Boné, Não foi desta vez, Chaveiro, Gire mais uma vez, Desconto Mensal, Brinde VIP, Não foi desta vez, Voucher R$50, Consultoria Grátis</textarea>
+        <button onclick="atualizarRoleta()" style="width:100%; margin-top:10px; padding:10px; background:#00d4ff; border:none; font-weight:bold; border-radius:5px;">Salvar Prêmios</button>
+        <button onclick="resetarTrava()" style="width:100%; margin-top:10px; background:none; color:#999; border:none; text-decoration:underline;">Resetar Giro</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const msg = document.getElementById('mensagem');
+        const btn = document.getElementById('btnGirar');
+        
+        let cores = ["#001e4d", "#003580", "#0056b3", "#007bff", "#00a2ff", "#00d4ff", "#002a5e", "#004b93", "#1a8fff", "#54b1ff"];
+        let premios = [];
+        let anguloAtual = 0;
+
+        // Função para emitir som (Beep) caso o áudio falhe
+        function tocarBeep(tipo) {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            if (tipo === 'vitoria') {
+                oscillator.frequency.setValueAtTime(440, audioCtx.currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.5);
+            } else {
+                oscillator.frequency.setValueAtTime(150, audioCtx.currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.5);
+            }
+            oscillator.start();
+            gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.5);
+            oscillator.stop(audioCtx.currentTime + 0.5);
+        }
+
+        function desenharRoleta() {
+            premios = document.getElementById('listaPremios').value.split(',').map(p => p.trim());
+            const fatia = (2 * Math.PI) / premios.length;
+            ctx.clearRect(0, 0, 600, 600);
+            premios.forEach((premio, i) => {
+                ctx.beginPath();
+                ctx.fillStyle = cores[i % cores.length];
+                ctx.moveTo(300, 300);
+                ctx.arc(300, 300, 300, i * fatia, (i + 1) * fatia);
+                ctx.fill();
+                ctx.save();
+                ctx.translate(300, 300);
+                ctx.rotate(i * fatia + fatia / 2);
+                ctx.fillStyle = "white";
+                ctx.font = "bold 19px sans-serif";
+                ctx.textAlign = "right";
+                const palavras = premio.split(' ');
+                palavras.forEach((palavra, index) => {
+                    ctx.fillText(palavra, 280, (index * 22) - (palavras.length * 10) + 10);
+                });
+                ctx.restore();
+            });
+        }
+
+        function girarComSom() {
+            if (localStorage.getItem('giro77') === 'true') {
+                msg.innerText = "❌ Giro já realizado!";
+                return;
+            }
+            btn.disabled = true;
+            msg.innerText = "Girando... 🍀";
+            
+            const giroExtra = Math.floor(Math.random() * 360) + 2880; 
+            const anguloFinal = anguloAtual + giroExtra;
+            canvas.style.transform = `rotate(${anguloFinal}deg)`;
+
+            setTimeout(() => {
+                const anguloReal = (anguloFinal % 360);
+                const indice = Math.floor(((360 - anguloReal + 270) % 360) / (360 / premios.length));
+                const resultado = premios[indice];
+
+                if (resultado.toLowerCase().includes("gire mais uma vez")) {
+                    msg.innerHTML = "🔄 QUASE!<br>Gire novamente!";
+                    btn.disabled = false;
+                } else if (resultado.toLowerCase().includes("não foi desta vez")) {
+                    msg.innerHTML = "😢 " + resultado;
+                    tocarBeep('derrota');
+                    localStorage.setItem('giro77', 'true');
+                } else {
+                    msg.innerHTML = "🎉 PARABÉNS!<br>" + resultado;
+                    tocarBeep('vitoria');
+                    localStorage.setItem('giro77', 'true');
+                }
+                anguloAtual = anguloFinal;
+            }, 5000);
+        }
+
+        function atualizarRoleta() { desenharRoleta(); }
+        function resetarTrava() { localStorage.removeItem('giro77'); location.reload(); }
+        desenharRoleta();
+    </script>
+</body>
+</html>
